@@ -61,8 +61,17 @@ package "service" <<service>> {
     + returnCopy(int) : void
   }
 
+  class LoanPolicy {
+    + {static} DUE_DAYS : int = 21
+    + {static} FEE_PER_DAY : double = 1.0
+    + {static} dueDate(LocalDate) : LocalDate
+  }
+
+  class NotFoundException <<Exception>> {
+    + NotFoundException(String)
+  }
+
   class LoanService {
-    - {static} int DUE_DAYS = 21
     - LoanDao loanDao
     - BookDao bookDao
     + findAll() : List<Loan>
@@ -91,38 +100,35 @@ package "service" <<service>> {
 }
 
 package "dao" <<dao>> {
+  class BaseDao<T, ID> {
+    # Dao<T, ID> dao
+    + findAll() : List<T>
+    + findById(ID) : T
+    + create(T) : void
+    + update(T) : void
+    + delete(T) : void
+  }
+
   class BookDao {
-    - Dao<Book, Integer> dao
-    + findAll() : List<Book>
-    + findById(int) : Book
-    + create(Book) : void
-    + update(Book) : void
-    + delete(Book) : void
+    + BookDao(ConnectionSource)
   }
 
   class MemberDao {
-    - Dao<Member, Integer> dao
-    + findAll() : List<Member>
-    + findById(int) : Member
-    + create(Member) : void
-    + update(Member) : void
+    + MemberDao(ConnectionSource)
   }
 
   class LoanDao {
-    - Dao<Loan, Integer> dao
-    + findAll() : List<Loan>
-    + findById(int) : Loan
-    + create(Loan) : void
-    + update(Loan) : void
+    + LoanDao(ConnectionSource)
   }
 
   class ReservationDao {
-    - Dao<Reservation, Integer> dao
-    + findAll() : List<Reservation>
-    + findById(int) : Reservation
-    + create(Reservation) : void
-    + update(Reservation) : void
+    + ReservationDao(ConnectionSource)
   }
+
+  BaseDao <|-- BookDao
+  BaseDao <|-- MemberDao
+  BaseDao <|-- LoanDao
+  BaseDao <|-- ReservationDao
 }
 
 package "model" <<model>> {
@@ -167,25 +173,25 @@ package "model" <<model>> {
     - int id
     - Member member
     - Book book
-    - String loanDate
-    - String dueDate
-    - String returnDate
+    - LocalDate loanDate
+    - LocalDate dueDate
+    - LocalDate returnDate
     - boolean returned
     - double overdueFee
     + Loan()
-    + Loan(Member, Book, String, String)
+    + Loan(Member, Book, LocalDate, LocalDate)
     + getId() : int
     + setId(int) : void
     + getMember() : Member
     + setMember(Member) : void
     + getBook() : Book
     + setBook(Book) : void
-    + getLoanDate() : String
-    + setLoanDate(String) : void
-    + getDueDate() : String
-    + setDueDate(String) : void
-    + getReturnDate() : String
-    + setReturnDate(String) : void
+    + getLoanDate() : LocalDate
+    + setLoanDate(LocalDate) : void
+    + getDueDate() : LocalDate
+    + setDueDate(LocalDate) : void
+    + getReturnDate() : LocalDate
+    + setReturnDate(LocalDate) : void
     + isReturned() : boolean
     + setReturned(boolean) : void
     + getOverdueFee() : double
@@ -196,18 +202,18 @@ package "model" <<model>> {
     - int id
     - Member member
     - Book book
-    - String reservedAt
+    - LocalDate reservedAt
     - boolean fulfilled
     + Reservation()
-    + Reservation(Member, Book, String)
+    + Reservation(Member, Book, LocalDate)
     + getId() : int
     + setId(int) : void
     + getMember() : Member
     + setMember(Member) : void
     + getBook() : Book
     + setBook(Book) : void
-    + getReservedAt() : String
-    + setReservedAt(String) : void
+    + getReservedAt() : LocalDate
+    + setReservedAt(LocalDate) : void
     + isFulfilled() : boolean
     + setFulfilled(boolean) : void
   }
@@ -218,6 +224,13 @@ package "db" <<db>> {
     - ConnectionSource connectionSource
     + connectionSource() : ConnectionSource
     + seedIfEmpty() : void
+  }
+
+  class LocalDatePersister {
+    - {static} LocalDatePersister singleton
+    + {static} getSingleton() : LocalDatePersister
+    + javaToSqlArg(FieldType, Object) : Object
+    + sqlArgToJava(FieldType, Object, int) : Object
   }
 }
 
@@ -246,10 +259,8 @@ BookDao "1" --> "0..*" Book
 MemberDao "1" --> "0..*" Member
 LoanDao "1" --> "0..*" Loan
 ReservationDao "1" --> "0..*" Reservation
-BookDao "1" ..> "1" Database
-MemberDao "1" ..> "1" Database
-LoanDao "1" ..> "1" Database
-ReservationDao "1" ..> "1" Database
+BaseDao "1" ..> "1" Database
+LocalDatePersister "1" ..> "1" Database : "Registers with ORMLite"
 
 ' ----- model relationships -----
 Loan "0..*" --> "1" Member
