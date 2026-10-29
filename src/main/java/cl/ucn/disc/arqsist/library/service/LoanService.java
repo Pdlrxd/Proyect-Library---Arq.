@@ -3,43 +3,72 @@
  */
 package cl.ucn.disc.arqsist.library.service;
 
-import cl.ucn.disc.arqsist.library.dao.BookDao;
 import cl.ucn.disc.arqsist.library.dao.LoanDao;
+import cl.ucn.disc.arqsist.library.dao.MemberDao;
 import cl.ucn.disc.arqsist.library.model.Book;
 import cl.ucn.disc.arqsist.library.model.Loan;
+import cl.ucn.disc.arqsist.library.model.Member;
 
+import java.time.Clock;
 import java.time.LocalDate;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
+import java.util.stream.Collectors;
 
 /**
  * Service class for managing book loans.
  */
 public final class LoanService {
 
-    public static final int DUE_DAYS = 21;
-
     private final LoanDao loanDao;
-    private final BookDao bookDao;
+    private final MemberDao memberDao;
+    private final BookService bookService;
+    private final Clock clock;
 
     /**
      * Constructs a new LoanService.
      *
-     * @param loanDao the loan data access object
-     * @param bookDao the book data access object
+     * @param loanDao     the loan data access object
+     * @param memberDao   the member data access object
+     * @param bookService the book service
+     * @param clock       the clock for date operations
      */
-    public LoanService(LoanDao loanDao, BookDao bookDao) {
+    public LoanService(LoanDao loanDao, MemberDao memberDao, BookService bookService, Clock clock) {
         this.loanDao = loanDao;
-        this.bookDao = bookDao;
+        this.memberDao = memberDao;
+        this.bookService = bookService;
+        this.clock = clock;
     }
 
     /**
-     * Finds all loans.
+     * Checks out a book for a member.
      *
-     * @return a list of all loans
+     * @param memberId the ID of the member
+     * @param bookId   the ID of the book
+     * @return the created loan
      */
-    public List<Loan> findAll() {
-        return loanDao.findAll();
+    public Loan checkout(int memberId, int bookId) {
+        Member member = memberDao.findById(memberId);
+        if (member == null) {
+            throw new NotFoundException("Member not found: " + memberId);
+        }
+
+        LocalDate today = LocalDate.now(clock);
+        LocalDate dueDate = LoanPolicy.dueDate(today);
+
+        try {
+            return loanDao.transaction(() -> {
+                Book book = bookService.borrow(bookId);
+                Loan loan = new Loan(member, book, today, dueDate);
+                loanDao.create(loan);
+                return loan;
+            });
+        } catch (Exception e) {
+            if (e instanceof RuntimeException) {
+                throw (RuntimeException) e;
+            }
+            throw new RuntimeException(e);
+        }
     }
 
     /**
@@ -50,27 +79,41 @@ public final class LoanService {
      */
     public Loan returnLoan(int loanId) {
         Loan loan = loanDao.findById(loanId);
-        if (loan == null || loan.isReturned()) {
-            return loan;
+        if (loan == null) {
+            throw new NotFoundException("Loan not found: " + loanId);
+        }
+        if (loan.isReturned()) {
+            throw new IllegalStateException("Loan already returned: " + loanId);
         }
 
+        LocalDate today = LocalDate.now(clock);
+        if (today.isAfter(loan.getDueDate())) {
+            loan.setOverdueFee(accruedFee(loan, today));
+        }
         loan.setReturned(true);
-        LocalDate today = LocalDate.now();
         loan.setReturnDate(today);
 
-        LocalDate due = loan.getDueDate();
-        if (today.isAfter(due)) {
-            long daysOverdue = ChronoUnit.DAYS.between(due, today);
-            loan.setOverdueFee(daysOverdue * 1.0);
+        try {
+            return loanDao.transaction(() -> {
+                bookService.returnCopy(loan.getBook().getId());
+                loanDao.update(loan);
+                return loan;
+            });
+        } catch (Exception e) {
+            if (e instanceof RuntimeException) {
+                throw (RuntimeException) e;
+            }
+            throw new RuntimeException(e);
         }
+    }
 
-        loanDao.update(loan);
-
-        Book book = loan.getBook();
-        book.setAvailableCopies(book.getAvailableCopies() + 1);
-        bookDao.update(book);
-
-        return loan;
+    /**
+     * Finds all loans, calculating accrued fees for open overdue ones.
+     *
+     * @return a list of all loans
+     */
+    public List<Loan> findAll() {
+        return withAccruedFees(loanDao.findAll());
     }
 
     /**
@@ -79,9 +122,38 @@ public final class LoanService {
      * @return a list of overdue loans
      */
     public List<Loan> overdueLoans() {
-        LocalDate today = LocalDate.now();
-        return loanDao.findAll().stream()
-                .filter(l -> !l.isReturned() && l.getDueDate().isBefore(today))
-                .toList();
+        LocalDate today = LocalDate.now(clock);
+        List<Loan> overdues = loanDao.findAll().stream()
+                .filter(loan -> !loan.isReturned() && loan.getDueDate().isBefore(today))
+                .collect(Collectors.toList());
+        return withAccruedFees(overdues);
+    }
+
+    /**
+     * Calculates and sets accrued fees for a list of open overdue loans.
+     *
+     * @param loans the list of loans
+     * @return the list of loans with fees set
+     */
+    private List<Loan> withAccruedFees(List<Loan> loans) {
+        LocalDate today = LocalDate.now(clock);
+        for (Loan loan : loans) {
+            if (!loan.isReturned() && today.isAfter(loan.getDueDate())) {
+                loan.setOverdueFee(accruedFee(loan, today));
+            }
+        }
+        return loans;
+    }
+
+    /**
+     * Computes the accrued fee for an overdue loan.
+     *
+     * @param loan  the loan
+     * @param today the current date
+     * @return the calculated fee
+     */
+    private double accruedFee(Loan loan, LocalDate today) {
+        long days = ChronoUnit.DAYS.between(loan.getDueDate(), today);
+        return days * LoanPolicy.FEE_PER_DAY;
     }
 }

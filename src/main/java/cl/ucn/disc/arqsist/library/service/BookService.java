@@ -62,10 +62,11 @@ public final class BookService {
      * Borrows a copy of a book, decreasing its available copies by one.
      *
      * @param bookId the ID of the book to borrow
+     * @return the borrowed book
      * @throws NotFoundException if the book is not found
      * @throws IllegalStateException if there are no available copies
      */
-    public void borrow(int bookId) {
+    public Book borrow(int bookId) {
         Book book = dao.findById(bookId);
         if (book == null) {
             throw new NotFoundException("Book not found: " + bookId);
@@ -75,20 +76,23 @@ public final class BookService {
         }
         book.setAvailableCopies(book.getAvailableCopies() - 1);
         dao.update(book);
+        return book; // <-- Retorno agregado
     }
 
     /**
      * Returns a copy of a book, increasing its available copies by one.
      *
      * @param bookId the ID of the book to return
+     * @return the updated book
      * @throws NotFoundException if the book is not found
      */
-    public void returnCopy(int bookId) {
+    public Book returnCopy(int bookId) {
         Book book = dao.findById(bookId);
         if (book == null) {
             throw new NotFoundException("Book not found: " + bookId);
         }
         book.setAvailableCopies(book.getAvailableCopies() + 1);
         dao.update(book);
+        return book; // <-- Retorno agregado
     }
 }
