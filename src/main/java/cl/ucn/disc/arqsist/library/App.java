@@ -76,15 +76,16 @@ public final class App {
             memberController.register(config);
             loanController.register(config);
             reservationController.register(config);
-        });
 
-        log.info("Registering Exception Handlers");
-        app.exception(NotFoundException.class, (e, ctx) ->
-                ctx.status(404).json(Map.of("error", e.getMessage())));
-        app.exception(IllegalArgumentException.class, (e, ctx) ->
-                ctx.status(400).json(Map.of("error", e.getMessage())));
-        app.exception(IllegalStateException.class, (e, ctx) ->
-                ctx.status(409).json(Map.of("error", e.getMessage())));
+            // Los manejadores de excepciones van AQUI ADENTRO usando config.routes
+            log.info("Registering Exception Handlers");
+            config.routes.exception(NotFoundException.class, (e, ctx) ->
+                    ctx.status(404).json(Map.of("error", e.getMessage())));
+            config.routes.exception(IllegalArgumentException.class, (e, ctx) ->
+                    ctx.status(400).json(Map.of("error", e.getMessage())));
+            config.routes.exception(IllegalStateException.class, (e, ctx) ->
+                    ctx.status(409).json(Map.of("error", e.getMessage())));
+        });
 
         log.info("Starting server on port 7070");
         app.start(7070);
