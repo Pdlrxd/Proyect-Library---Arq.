@@ -30,12 +30,10 @@ hide stereotype
 package "controller" <<controller>> {
   class BookController {
     - BookService service
-    - BookDao dao
     + register(JavalinConfig) : void
   }
 
   class LoanController {
-    - MemberService memberService
     - LoanService loanService
     + register(JavalinConfig) : void
   }
@@ -57,8 +55,8 @@ package "service" <<service>> {
     + listAll() : List<Book>
     + findById(int) : Book
     + create(Book) : Book
-    + borrow(int) : void
-    + returnCopy(int) : void
+    + borrow(int) : Book
+    + returnCopy(int) : Book
   }
 
   class LoanPolicy {
@@ -73,26 +71,27 @@ package "service" <<service>> {
 
   class LoanService {
     - LoanDao loanDao
-    - BookDao bookDao
-    + findAll() : List<Loan>
+    - MemberDao memberDao
+    - BookService bookService
+    - Clock clock
+    + checkout(int, int) : Loan
     + returnLoan(int) : Loan
+    + findAll() : List<Loan>
     + overdueLoans() : List<Loan>
   }
 
   class MemberService {
     - MemberDao memberDao
-    - BookDao bookDao
-    - LoanDao loanDao
-    + register(Member) : Member
+    + register(String, String, String, String) : Member
     + findAll() : List<Member>
-    + checkout(int, int) : Loan
   }
 
   class ReservationService {
     - ReservationDao reservationDao
-    - BookDao bookDao
     - MemberDao memberDao
     - LoanDao loanDao
+    - BookService bookService
+    - Clock clock
     + reserve(int, int) : Reservation
     + findAll() : List<Reservation>
     + fulfill(int) : Loan
@@ -107,6 +106,7 @@ package "dao" <<dao>> {
     + create(T) : void
     + update(T) : void
     + delete(T) : void
+    + transaction(Callable<R>) : R
   }
 
   class BookDao {
@@ -157,16 +157,22 @@ package "model" <<model>> {
 
   class Member {
     - int id
-    - String name
+    - String firstName
+    - String lastName
     - String email
+    - String phone
     + Member()
-    + Member(String, String)
+    + Member(String, String, String, String)
     + getId() : int
     + setId(int) : void
-    + getName() : String
-    + setName(String) : void
+    + getFirstName() : String
+    + setFirstName(String) : void
+    + getLastName() : String
+    + setLastName(String) : void
     + getEmail() : String
     + setEmail(String) : void
+    + getPhone() : String
+    + setPhone(String) : void
   }
 
   class Loan {
@@ -236,8 +242,6 @@ package "db" <<db>> {
 
 ' ----- controller -> service -----
 BookController "1" --> "1" BookService
-BookController "1" --> "1" BookDao
-LoanController "1" --> "1" MemberService
 LoanController "1" --> "1" LoanService
 MemberController "1" --> "1" MemberService
 ReservationController "1" --> "1" ReservationService
@@ -245,14 +249,13 @@ ReservationController "1" --> "1" ReservationService
 ' ----- service -> dao -----
 BookService "1" --> "1" BookDao
 LoanService "1" --> "1" LoanDao
-LoanService "1" --> "1" BookDao
+LoanService "1" --> "1" MemberDao
+LoanService "1" --> "1" BookService
 MemberService "1" --> "1" MemberDao
-MemberService "1" --> "1" BookDao
-MemberService "1" --> "1" LoanDao
 ReservationService "1" --> "1" ReservationDao
-ReservationService "1" --> "1" BookDao
 ReservationService "1" --> "1" MemberDao
 ReservationService "1" --> "1" LoanDao
+ReservationService "1" --> "1" BookService
 
 ' ----- dao -> model / db -----
 BookDao "1" --> "0..*" Book
