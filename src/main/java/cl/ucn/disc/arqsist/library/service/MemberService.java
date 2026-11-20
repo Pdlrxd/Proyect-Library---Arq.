@@ -43,4 +43,20 @@ public final class MemberService {
     public List<Member> findAll() {
         return memberDao.findAll();
     }
+
+    /**
+   * Find a member by ID.
+   *
+   * @param id the member ID
+   * @return the member
+   * @throws NotFoundException if the member does not exist
+   */
+  public Member findById(int id) {
+    
+    Member member = memberDao.findById(id);
+    if (member == null) {
+      throw new NotFoundException("Member not found: " + id);
+    }
+    return member;
+  }
 }
