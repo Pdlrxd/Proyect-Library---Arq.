@@ -25,6 +25,12 @@ skinparam package<<db>> {
   BackgroundColor #F3E5F5
   BorderColor #7B1FA2
 }
+
+skinparam package<<grpc>> {
+  BackgroundColor #E0F7FA
+  BorderColor #00838F
+}
+
 hide stereotype
 
 package "controller" <<controller>> {
@@ -82,8 +88,9 @@ package "service" <<service>> {
 
   class MemberService {
     - MemberDao memberDao
-    + register(String, String, String, String) : Member
+    + register(Member) : Member
     + findAll() : List<Member>
+    + findById(int) : Member
   }
 
   class ReservationService {
@@ -157,22 +164,16 @@ package "model" <<model>> {
 
   class Member {
     - int id
-    - String firstName
-    - String lastName
+    - String name
     - String email
-    - String phone
     + Member()
-    + Member(String, String, String, String)
+    + Member(String, String)
     + getId() : int
     + setId(int) : void
-    + getFirstName() : String
-    + setFirstName(String) : void
-    + getLastName() : String
-    + setLastName(String) : void
+    + getName() : String
+    + setName(String) : void
     + getEmail() : String
     + setEmail(String) : void
-    + getPhone() : String
-    + setPhone(String) : void
   }
 
   class Loan {
@@ -240,6 +241,39 @@ package "db" <<db>> {
   }
 }
 
+package "grpc" <<grpc>> {
+  class MemberGrpcService {
+    + {static} HOST : String
+    + {static} PORT : int
+    - MemberService memberService
+    + registerMember(RegisterMemberRequest, StreamObserver<MemberMessage>) : void
+    + listMembers(ListMembersRequest, StreamObserver<ListMembersReply>) : void
+    + getMember(GetMemberRequest, StreamObserver<MemberMessage>) : void
+  }
+
+  class MemberClient {
+    - ManagedChannel channel
+    - MemberServiceBlockingStub stub
+    + MemberClient(String, int)
+    + MemberClient(ManagedChannel)
+    + register(Member) : Member
+    + findAll() : List<Member>
+    + findById(int) : Member
+    + close() : void
+  }
+
+  class MemberClientApp {
+    + {static} main(String[]) : void
+  }
+
+  abstract class MemberServiceImplBase <<generated>>
+  class MemberServiceBlockingStub <<generated>>
+
+  note "Both classes are generated from member.proto." as GeneratedNote
+  GeneratedNote .. MemberServiceImplBase
+  GeneratedNote .. MemberServiceBlockingStub
+}
+
 ' ----- controller -> service -----
 BookController "1" --> "1" BookService
 LoanController "1" --> "1" LoanService
@@ -264,6 +298,16 @@ LoanDao "1" --> "0..*" Loan
 ReservationDao "1" --> "0..*" Reservation
 BaseDao "1" ..> "1" Database
 LocalDatePersister "1" ..> "1" Database : "Registers with ORMLite"
+
+' ----- grpc -----
+MemberGrpcService --|> MemberServiceImplBase
+MemberGrpcService "1" --> "1" MemberService
+MemberGrpcService ..> Member
+MemberGrpcService ..> NotFoundException
+MemberClientApp "1" --> "1" MemberClient
+MemberClient ..> MemberServiceBlockingStub
+MemberClient ..> Member
+MemberClient ..> NotFoundException
 
 ' ----- model relationships -----
 Loan "0..*" --> "1" Member
