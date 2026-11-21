@@ -59,4 +59,22 @@ public final class MemberService {
     }
     return member;
   }
+
+  /**
+   * Search members by a name fragment.
+   *
+   * @param query the search query
+   * @return the matching members ordered by ID ascending
+   * @throws IllegalArgumentException if the query is null or blank
+   */
+  public List<Member> search(String query) {
+    if (query == null) {
+      throw new IllegalArgumentException("Query must not be blank");
+    }
+    String trimmed = query.trim();
+    if (trimmed.isEmpty()) {
+      throw new IllegalArgumentException("Query must not be blank");
+    }
+    return memberDao.searchByName(trimmed);
+  }
 }
