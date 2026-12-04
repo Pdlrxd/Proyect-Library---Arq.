@@ -65,14 +65,16 @@ shared `Javalin` instance. Static files in `src/main/resources/public` are serve
 ```
 src/main/java/cl/ucn/disc/arqsist/library/
 ├── App.java                      # entry point & manual DI wiring
+├── bench/                        # benchmark data seeder (BenchmarkSeed)
 ├── controller/                   # Javalin route handlers
 ├── service/                      # business logic
 ├── dao/                          # ORMLite DAO wrappers
 ├── db/Database.java              # connection, tables, seeding
-└── model/                        # Book, Member, Loan, Reservation
+└── model/                        # Book, Member, Loan, Reservation, Page
 src/main/resources/public/        # static frontend (index.html, app.js)
 src/test/java/...                 # JUnit 5 tests
 docs/class-diagram.puml           # PlantUML class diagram
+docs/bench/                       # Stage 4 benchmark plan, evidence, charts, and report
 ```
 
 ## Domain
@@ -101,25 +103,31 @@ and members.
 
 ## REST API
 
-| Method | Path                         | Description                                     |
-|--------|------------------------------|-------------------------------------------------|
-| GET    | `/books`                     | List all books                                  |
-| POST   | `/books`                     | Add a book `{title, author, isbn, totalCopies}` |
-| GET    | `/books/{id}`                | Get one book                                    |
-| GET    | `/members`                   | List all members                                |
-| POST   | `/members`                   | Register a member `{name, email}`               |
-| GET    | `/loans`                     | List all loans                                  |
-| POST   | `/loans`                     | Checkout `?memberId=&bookId=`                   |
-| POST   | `/loans/{id}/return`         | Return a loan                                   |
-| GET    | `/loans/overdue`             | List overdue loans                              |
-| GET    | `/reservations`              | List all reservations                           |
-| POST   | `/reservations`              | Reserve `?memberId=&bookId=`                    |
-| POST   | `/reservations/{id}/fulfill` | Fulfill a reservation                           |
+| Method | Path                         | Description                                                 |
+|--------|------------------------------|-------------------------------------------------------------|
+| GET    | `/books`                     | List books paginated (`?page=0&size=20`, max `size=100`)    |
+| POST   | `/books`                     | Add a book `{title, author, isbn, totalCopies}`             |
+| GET    | `/books/{id}`                | Get one book                                                |
+| GET    | `/members`                   | List all members                                            |
+| POST   | `/members`                   | Register a member `{name, email}`                           |
+| GET    | `/loans`                     | List all loans                                              |
+| POST   | `/loans`                     | Checkout `?memberId=&bookId=`                               |
+| POST   | `/loans/{id}/return`         | Return a loan                                               |
+| GET    | `/loans/overdue`             | List overdue loans                                          |
+| GET    | `/reservations`              | List all reservations                                       |
+| POST   | `/reservations`              | Reserve `?memberId=&bookId=`                                |
+| POST   | `/reservations/{id}/fulfill` | Fulfill a reservation                                       |
 
 ### Notes & examples
 
 All responses are JSON. `POST` bodies are JSON; loan/reservation creation passes the IDs as query parameters instead of
 a body.
+
+List books (paginated, returns `{items, page, size, total}`):
+
+```bash
+curl "http://localhost:7070/books?page=0&size=20"
+```
 
 Add a book:
 
@@ -173,6 +181,14 @@ Start the app with `./gradlew run`. Then run the client in a second terminal:
 ./gradlew runClient --args="1 2"
 ```
 
+## Benchmarking & performance (Stage 4)
+
+The `GET /books` endpoint is paginated via SQL `LIMIT`/`OFFSET` (`page=0`, `size=20` by default, max `100`) to prevent unbounded result-set serialization and heap exhaustion under concurrent load.
+
+You can point the application to a separate SQLite file via the `DB_URL` environment variable (for example, `jdbc:sqlite:database-bench.db` seeded with `BenchmarkSeed`) and run the standalone distribution built with `./gradlew installDist` (fixed `-Xms512m -Xmx512m` heap).
+
+Full methodology, baseline vs. after metrics, comparison charts, and bottleneck analysis are documented in [`docs/bench/report.md`](docs/bench/report.md).
+
 ## Build & tests
 
 ```bash
@@ -180,4 +196,4 @@ Start the app with `./gradlew run`. Then run the client in a second terminal:
 ```
 
 ---
-&copy; 2026 Diego Urrutia-Astorga, Arquitectura de Software, Universidad Católica del Norte.
+© 2026 Diego Urrutia-Astorga, Arquitectura de Software, Universidad Católica del Norte.
