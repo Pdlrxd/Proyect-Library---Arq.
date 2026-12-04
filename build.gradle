@@ -50,6 +50,7 @@ protobuf {
 
 application {
     mainClass = 'cl.ucn.disc.arqsist.library.App'
+    applicationDefaultJvmArgs = ['-Xms512m', '-Xmx512m']
 }
 
 tasks.register('runClient', JavaExec) {
@@ -57,6 +58,13 @@ tasks.register('runClient', JavaExec) {
     description = 'Run the member gRPC client.'
     classpath = sourceSets.main.runtimeClasspath
     mainClass = 'cl.ucn.disc.arqsist.library.MemberClientApp'
+}
+
+tasks.register('seedBench', JavaExec) {
+    group = 'benchmark'
+    description = 'Create database-bench.db and docs/bench/book-ids.csv.'
+    classpath = sourceSets.main.runtimeClasspath
+    mainClass = 'cl.ucn.disc.arqsist.library.bench.BenchmarkSeed'
 }
 
 test {
