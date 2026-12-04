@@ -110,7 +110,7 @@ class LibraryApp {
     }
 
     async loadBooks() {
-        this.books = await Api.get('/books');
+        const booksResponse = await Api.get('/books'); this.books = Array.isArray(booksResponse) ? booksResponse : booksResponse.items;
         document.getElementById('books-body').innerHTML = this.books.length
             ? this.books.map((b) => `
                 <tr>

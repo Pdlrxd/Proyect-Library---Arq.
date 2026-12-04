@@ -5,6 +5,7 @@ package cl.ucn.disc.arqsist.library.service;
 
 import cl.ucn.disc.arqsist.library.dao.BookDao;
 import cl.ucn.disc.arqsist.library.model.Book;
+import cl.ucn.disc.arqsist.library.model.Page;
 
 import java.util.List;
 
@@ -12,6 +13,21 @@ import java.util.List;
  * Service class for managing books in the library catalog.
  */
 public final class BookService {
+
+    /**
+     * Default zero-based page index.
+     */
+    public static final int DEFAULT_PAGE = 0;
+
+    /**
+     * Default number of books per page.
+     */
+    public static final int DEFAULT_SIZE = 20;
+
+    /**
+     * Maximum allowed number of books per page.
+     */
+    public static final int MAX_SIZE = 100;
 
     /**
      * The data access object for books.
@@ -34,6 +50,27 @@ public final class BookService {
      */
     public List<Book> listAll() {
         return dao.findAll();
+    }
+
+    /**
+     * Lists a paginated slice of books ordered by ID ascending.
+     *
+     * @param page the zero-based page index (must be >= 0)
+     * @param size the page size (must be between 1 and {@value #MAX_SIZE})
+     * @return a page containing the requested books and pagination metadata
+     * @throws IllegalArgumentException if page or size is out of bounds
+     */
+    public Page<Book> listPage(int page, int size) {
+        if (page < 0) {
+            throw new IllegalArgumentException("page must be >= 0");
+        }
+        if (size < 1 || size > MAX_SIZE) {
+            throw new IllegalArgumentException("size must be between 1 and " + MAX_SIZE);
+        }
+        long offset = (long) page * size;
+        List<Book> items = dao.findPage(offset, size);
+        long total = dao.count();
+        return new Page<>(items, page, size, total);
     }
 
     /**
@@ -63,7 +100,7 @@ public final class BookService {
      *
      * @param bookId the ID of the book to borrow
      * @return the borrowed book
-     * @throws NotFoundException if the book is not found
+     * @throws NotFoundException     if the book is not found
      * @throws IllegalStateException if there are no available copies
      */
     public Book borrow(int bookId) {
@@ -76,7 +113,7 @@ public final class BookService {
         }
         book.setAvailableCopies(book.getAvailableCopies() - 1);
         dao.update(book);
-        return book; // <-- Retorno agregado
+        return book;
     }
 
     /**
@@ -93,6 +130,6 @@ public final class BookService {
         }
         book.setAvailableCopies(book.getAvailableCopies() + 1);
         dao.update(book);
-        return book; // <-- Retorno agregado
+        return book;
     }
 }
