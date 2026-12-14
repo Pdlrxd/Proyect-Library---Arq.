@@ -45,8 +45,12 @@ public final class App {
     private static final long STOP_TIMEOUT_SECONDS = 5;
 
     public static void main(String[] args) throws Exception {
+        String dbPath = env("DB_PATH", "database.db");
+        String grpcBindHost = env("GRPC_BIND_HOST", MemberGrpcService.HOST);
+        log.info("Configuration: DB_PATH={}, GRPC_BIND_HOST={}", dbPath, grpcBindHost);
+
         log.info("Starting database connection");
-        String jdbcUrl = System.getenv().getOrDefault("DB_URL", "jdbc:sqlite:database.db");
+        String jdbcUrl = "jdbc:sqlite:" + dbPath;
         Database db = new Database(jdbcUrl);
 
         log.info("Seeding database if empty");
@@ -68,9 +72,9 @@ public final class App {
         ReservationService reservationService = new ReservationService(reservationDao, memberDao, loanDao, bookService,
                 clock);
 
-        log.info("starting the member gRPC server on {}:{}", MemberGrpcService.HOST, MemberGrpcService.PORT);
+        log.info("starting the member gRPC server on {}:{}", grpcBindHost, MemberGrpcService.PORT);
         Server memberServer = NettyServerBuilder
-                .forAddress(new InetSocketAddress(MemberGrpcService.HOST, MemberGrpcService.PORT))
+                .forAddress(new InetSocketAddress(grpcBindHost, MemberGrpcService.PORT))
                 .addService(new MemberGrpcService(memberService))
                 .build()
                 .start();
@@ -121,6 +125,18 @@ public final class App {
             log.info("stopping the web server");
             app.stop();
         }));
+    }
+
+    /**
+     * Read an environment variable or return the default when unset or blank.
+     *
+     * @param name         the variable name
+     * @param defaultValue the fallback value
+     * @return the effective value
+     */
+    private static String env(String name, String defaultValue) {
+        String value = System.getenv(name);
+        return (value == null || value.isBlank()) ? defaultValue : value;
     }
 
     /**

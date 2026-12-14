@@ -29,8 +29,11 @@ public final class MemberClientApp {
    * @param args the member IDs to read
    */
   public static void main(String[] args) {
+    String grpcTargetHost = env("GRPC_TARGET_HOST", MemberGrpcService.HOST);
+    log.info("Configuration: GRPC_TARGET_HOST={}", grpcTargetHost);
+
     // try-with-resources closes the channel before a catch block runs.
-    try (MemberClient client = new MemberClient(MemberGrpcService.HOST, MemberGrpcService.PORT)) {
+    try (MemberClient client = new MemberClient(grpcTargetHost, MemberGrpcService.PORT)) {
       // List every member that the server has.
       for (Member member : client.findAll()) {
         log.info("member {}: {} <{}>", member.getId(), member.getName(), member.getEmail());
@@ -52,5 +55,17 @@ public final class MemberClientApp {
       log.error("the gRPC call failed: {}", e.getStatus());
       System.exit(1);
     }
+  }
+
+  /**
+   * Read an environment variable or return the default when unset or blank.
+   *
+   * @param name         the variable name
+   * @param defaultValue the fallback value
+   * @return the effective value
+   */
+  private static String env(String name, String defaultValue) {
+    String value = System.getenv(name);
+    return (value == null || value.isBlank()) ? defaultValue : value;
   }
 }
