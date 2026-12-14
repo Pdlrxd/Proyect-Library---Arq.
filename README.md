@@ -181,6 +181,69 @@ Start the app with `./gradlew run`. Then run the client in a second terminal:
 ./gradlew runClient --args="1 2"
 ```
 
+## Docker
+
+Docker builds and runs the application in an isolated container. Use Docker Compose v2 from the project root.
+
+```bash
+# Build the image and start the library service
+docker compose up -d --build
+
+# View the application logs
+docker compose logs -f library
+
+# Stop and remove the containers
+docker compose down
+```
+
+Open `http://localhost:7070` in your browser after the `library` service becomes healthy.
+
+Run the gRPC client in a container with the `tools` profile:
+
+```bash
+docker compose run --rm member-client
+docker compose run --rm member-client 1 2
+```
+
+### Data persistence
+
+The SQLite database lives in the named volume `library-data` mounted at `/data`. Normal stops keep this volume and preserve your data. Run `docker compose down -v` to delete the volume and reset the database.
+
+### Environment variables
+
+The application reads three environment variables at startup.
+
+| Variable | Read by | Local default | Docker value |
+| --- | --- | --- | --- |
+| `DB_PATH` | `App` | `database.db` | `/data/database.db` |
+| `GRPC_BIND_HOST` | `App` | `127.0.0.1` | `0.0.0.0` |
+| `GRPC_TARGET_HOST` | `MemberClientApp` | `127.0.0.1` | `library` |
+
+### Image size and security limits
+
+The runtime image `library:stage5` uses Eclipse Temurin JRE 21. Its size is 157 MB (content size) and about 385 MB unpacked, below the 400 MB limit. The container runs as the non-root user `library` (UID 999).
+
+This setup has no TLS and no authentication. Compose binds the gRPC port to the host loopback interface only (`127.0.0.1:50051`). Other hosts on the network cannot reach the gRPC server.
+
+### Acceptance checks
+
+Run these commands from a clean state (`docker compose down -v`) to verify the deployment.
+
+| Case | Command / action | Observed output |
+| --- | --- | --- |
+| 1 | `docker compose up -d --build` | Image built; `library-library-1` reached `healthy` in ~6 s. |
+| 2 | Open `http://localhost:7070` | HTTP `200`; UI renders seeded books and members. |
+| 3 | `curl http://localhost:7070/members` | JSON array with 3 seeded members (`id` 1 to 3). |
+| 4 | `docker compose run --rm member-client` | Logged 3 members; exited with code `0`. |
+| 5 | `docker compose run --rm member-client 9999` | Logged `member not found: Member not found: 9999`; exited with code `1`. |
+| 6 | Register member 4, `docker compose down`, then `up -d` | Member 4 persisted in `library-data` volume. |
+| 7 | `docker compose down -v`, then `up -d` | Database reset to 3 seeded members only. |
+| 8 | `docker compose exec library id` | `uid=999(library) gid=999(library) groups=999(library)`. |
+| 9 | `docker compose stop library` + `docker compose logs library` | Stopped in `1.49 s`; logged `stopping the web server` and `stopping the gRPC server`. |
+| 10 | Edit comment in `App.java`, run `docker compose build` | Dependency layer (`./gradlew dependencies`) showed `CACHED`. |
+| 11 | `docker compose up -d` (no profile) | Only `library` started; `member-client` did not start. |
+| 12 | `docker image ls library:stage5` | `157 MB` content size / `~385 MB` unpacked (`< 400 MB`). |
+
 ## Benchmarking & performance (Stage 4)
 
 The `GET /books` endpoint is paginated via SQL `LIMIT`/`OFFSET` (`page=0`, `size=20` by default, max `100`) to prevent unbounded result-set serialization and heap exhaustion under concurrent load.
